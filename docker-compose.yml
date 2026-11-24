@@ -1,0 +1,114 @@
+# One command starts everything:   docker compose up --build
+#
+#   nairawatch-db  PostgreSQL holding raw_rates, daily_rates, fx_summary
+#   airflow-db     PostgreSQL holding ONLY Airflow's own metadata (kept separate)
+#   airflow-init   one-off: migrates the Airflow DB and creates the admin user
+#   airflow-webserver / airflow-scheduler   run the daily DAG
+
+x-airflow-common: &airflow-common
+  build: .
+  image: nairawatch-airflow:latest
+  env_file: .env
+  user: "${AIRFLOW_UID:-50000}:0"
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@airflow-db:5432/${AIRFLOW_DB_NAME}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"   # daily schedule starts by itself
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+    # How the pipeline code reaches the NairaWatch database (user/password/name come from .env)
+    NAIRAWATCH_DB_HOST: nairawatch-db
+    NAIRAWATCH_DB_PORT: "5432"
+    NAIRAWATCH_DATA_DIR: /opt/airflow/data
+    NAIRAWATCH_SCHEMA_FILE: /opt/airflow/schema.sql
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./data:/opt/airflow/data            # bronze (raw JSON) + silver (clean CSV) land here
+    - ./schema.sql:/opt/airflow/schema.sql:ro
+    - airflow_logs:/opt/airflow/logs
+  depends_on: &airflow-depends
+    airflow-db:
+      condition: service_healthy
+    nairawatch-db:
+      condition: service_healthy
+
+services:
+  nairawatch-db:
+    image: postgres:16
+    container_name: nairawatch-db
+    environment:
+      POSTGRES_USER: ${NAIRAWATCH_DB_USER}
+      POSTGRES_PASSWORD: ${NAIRAWATCH_DB_PASSWORD}
+      POSTGRES_DB: ${NAIRAWATCH_DB_NAME}
+    ports:
+      - "${NAIRAWATCH_DB_HOST_PORT:-5433}:5432"
+    volumes:
+      - nairawatch_db_data:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro   # creates the tables on first start
+      - ./analysis.sql:/sql/analysis.sql:ro                         # so you can run it inside the container
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${NAIRAWATCH_DB_USER} -d ${NAIRAWATCH_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  airflow-db:
+    image: postgres:16
+    container_name: airflow-db
+    environment:
+      POSTGRES_USER: ${AIRFLOW_DB_USER}
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+      POSTGRES_DB: ${AIRFLOW_DB_NAME}
+    volumes:
+      - airflow_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AIRFLOW_DB_USER} -d ${AIRFLOW_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  airflow-init:
+    <<: *airflow-common
+    container_name: airflow-init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        airflow db migrate
+        airflow users create --username "${AIRFLOW_ADMIN_USER}" --password "${AIRFLOW_ADMIN_PASSWORD}" --firstname Admin --lastname User --role Admin --email admin@example.com || true
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: airflow-webserver
+    command: webserver
+    ports:
+      - "8080:8080"
+    depends_on:
+      <<: *airflow-depends
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: airflow-scheduler
+    command: scheduler
+    depends_on:
+      <<: *airflow-depends
+      airflow-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  nairawatch_db_data:
+  airflow_db_data:
+  airflow_logs:
