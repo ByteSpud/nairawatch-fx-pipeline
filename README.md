@@ -240,15 +240,19 @@ All five are answered in [analysis.sql](analysis.sql) using window functions (`L
 
 ### Findings
 
-> _To be completed after the first real run: paste the key results from `analysis.sql` here (best/worst day to buy per
-> currency, current signal vs the 7-day average, most volatile currency)._
+*Results from the run on 2026-11-29 (UTC), covering the last 60 days. Rates are NGN per 1 unit; lower = cheaper to buy.*
 
-| Currency | Best day to buy | Worst day to buy | Today vs 7-day avg | Days > 2% move | Volatility rank |
+| Currency | Best day to buy | Worst day to buy | Latest vs 7-day avg | Days > 2% move | Volatility rank |
 |---|---|---|---|---|---|
-| USD | | | | | |
-| GBP | | | | | |
-| EUR | | | | | |
-| CNY | | | | | |
+| USD | 2026-10-06 (1,322.04) | 2026-11-24 (1,367.30) | −0.15% below | 0 | 4 |
+| GBP | 2026-10-06 (1,746.94) | 2026-11-05 (1,816.52) | −0.16% below | 0 | 2 |
+| EUR | 2026-11-14 (1,479.26) | 2026-11-05 (1,516.40) | −0.33% below | 0 | 1 |
+| CNY | 2026-10-06 (197.17) | 2026-11-24 (205.15) | −0.07% below | 0 | 3 |
+
+- All four currencies are slightly below their 7-day average at the latest rate.
+- No currency had a daily move larger than 2%.
+- EUR has the highest daily volatility (0.44%); CNY has the widest high-to-low range (4.05%).
+- The 2026-11-29 rate is carried forward from 2026-11-28 (rule R08) because that day's rate was not yet published when the run happened.
 
 ---
 
