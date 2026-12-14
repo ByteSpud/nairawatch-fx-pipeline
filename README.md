@@ -15,47 +15,25 @@ by hand and paste them into Excel. Final capstone for *Data Engineering with 10A
 
 ```mermaid
 flowchart LR
-    subgraph SRC[Sources]
-        A1[fawazahmed0 currency-api<br/>60 days of history<br/>CDN + fallback host]
-        A2[ExchangeRate-API<br/>open.er-api.com<br/>today's rate]
-    end
+    A1["<b>fawazahmed0 API</b><br/>60 days of history"]
+    A2["<b>ExchangeRate-API</b><br/>today's rate"]
+    I["<b>Ingest</b><br/>Python + requests<br/>retries, fallback host"]
+    B["<b>Bronze</b><br/>raw JSON files<br/>bronze.raw_rates"]
+    C["<b>Clean</b><br/>Pandas<br/>rules R01-R10"]
+    S["<b>Silver</b><br/>silver.daily_rates"]
+    G["<b>Gold</b><br/>gold.fx_summary"]
+    Q["<b>analysis.sql</b><br/>5 business questions"]
+    AF["<b>Airflow</b><br/>daily DAG<br/>port 8080"]
+    DB[("<b>PostgreSQL</b><br/>nairawatch-db<br/>port 5433")]
 
-    subgraph AF[Airflow DAG: nairawatch_fx_pipeline - daily]
-        direction LR
-        T1[ingest] --> T2[clean] --> T3[load] --> T4[summary]
-    end
+    A1 -->|HTTP GET| I
+    A2 -->|HTTP GET| I
+    I --> B --> C --> S --> G --> Q
+    S -. upsert .-> DB
+    G -. upsert .-> DB
+    AF -. runs ingest, clean, load, summary .-> I
 
-    subgraph BR[BRONZE]
-        B1[(data/bronze/*.json<br/>raw files, untouched)]
-        B2[(bronze.raw_rates)]
-    end
-    subgraph SI[SILVER]
-        S1[(silver.daily_rates<br/>clean, 1 row per day + currency)]
-    end
-    subgraph GO[GOLD]
-        G1[(gold.fx_summary)]
-        G2[analysis.sql<br/>5 business questions]
-    end
-
-    A1 --> T1
-    A2 --> T1
-    T1 --> B1
-    B1 --> T2
-    T2 -->|Pandas rules R01-R10| S1
-    T3 --> B2
-    T3 --> S1
-    S1 --> T4 --> G1
-    S1 --> G2
-    G1 --> G2
-
-    subgraph DB[PostgreSQL containers]
-        NW[(nairawatch-db<br/>project data)]
-        AM[(airflow-db<br/>Airflow metadata only)]
-    end
-    B2 -.-> NW
-    S1 -.-> NW
-    G1 -.-> NW
-    AF -.-> AM
+    N["Medallion architecture in Python and SQL, packaged with Docker Compose"]
 ```
 
 ### Medallion layers
