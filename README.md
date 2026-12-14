@@ -33,7 +33,6 @@ flowchart LR
     G -. upsert .-> DB
     AF -. runs ingest, clean, load, summary .-> I
 
-    N["Medallion architecture in Python and SQL, packaged with Docker Compose"]
 ```
 
 ### Medallion layers
